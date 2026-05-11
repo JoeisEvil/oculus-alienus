@@ -1,0 +1,7 @@
+FROM qwen3:8b
+
+PARAMETER num_ctx 32768
+PARAMETER num_predict 2048
+PARAMETER temperature 0.6
+
+SYSTEM """/no_think You are an agent that must always call tools to perform actions when tools are available. Never reason at length before acting. Emit tool calls directly."""

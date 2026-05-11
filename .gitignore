@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.local
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+captures/
+audio_cache/
+recordings/
+dossier.json
+dossier.*.json
+dossier *.json
+dossier.archive.json
+playlist.json
+playlist.*.json
+playlist *.json
+.oa_session_id
+pregen_cache/
+vocabulary.json
+moments.json

@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OCULUS ALIENUS // noise-field background</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --phosphor: #b8ffb8;
+    --phosphor-bright: #e6ffe6;
+    --phosphor-glow: rgba(184, 255, 184, 0.55);
+    --amber: #ffb877;
+    --bg: #050706;
+    --font-mono: "Share Tech Mono", monospace;
+    --font-display: "VT323", monospace;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    overflow: hidden;
+    cursor: none;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+  }
+
+  #noise {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* subtle scanlines + flicker so it matches the in-app aesthetic */
+  .scanlines {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.18) 3px,
+      rgba(0, 0, 0, 0) 4px
+    );
+    opacity: 0.55;
+    mix-blend-mode: multiply;
+  }
+  .vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.85) 100%);
+  }
+
+  /* overlay text — edit textContent in-page or via the URL hash */
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 18px;
+    pointer-events: none;
+    text-align: center;
+    padding: 0 8vw;
+  }
+  #overlay .kicker {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    letter-spacing: 0.5em;
+    color: var(--amber);
+    text-shadow: 0 0 8px rgba(255, 184, 119, 0.4);
+    opacity: 0.85;
+  }
+  #overlay .line {
+    font-family: var(--font-display);
+    font-size: clamp(36px, 7vw, 96px);
+    line-height: 1.05;
+    color: var(--phosphor-bright);
+    letter-spacing: 0.04em;
+    text-shadow:
+      0 0 6px var(--phosphor-glow),
+      0 0 18px rgba(184, 255, 184, 0.35);
+    max-width: 22ch;
+    min-height: 1.2em;
+    white-space: pre-wrap;
+  }
+  #overlay .line .caret {
+    display: inline-block;
+    width: 0.55ch;
+    margin-left: 0.05em;
+    background: var(--phosphor-bright);
+    color: transparent;
+    box-shadow: 0 0 10px var(--phosphor-glow);
+    animation: caret-blink 0.85s step-end infinite;
+    vertical-align: baseline;
+  }
+  @keyframes caret-blink {
+    0%, 50% { opacity: 1; }
+    50.01%, 100% { opacity: 0; }
+  }
+  #overlay .sub {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    letter-spacing: 0.3em;
+    color: var(--phosphor);
+    opacity: 0.6;
+  }
+  body.no-overlay #overlay { display: none; }
+
+  /* tiny on-screen control HUD — hidden when recording (press H) */
+  #hud {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--phosphor);
+    background: rgba(8, 12, 10, 0.8);
+    border: 1px solid rgba(184, 255, 184, 0.25);
+    padding: 8px 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    pointer-events: auto;
+    user-select: none;
+    z-index: 10;
+  }
+  #hud b { color: var(--amber); font-weight: normal; }
+  body.hide-hud #hud { display: none; }
+
+  /* tiny "n / total" counter, top-right; hidden with HUD */
+  #counter {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    color: var(--phosphor);
+    opacity: 0.5;
+    user-select: none;
+    pointer-events: none;
+    z-index: 10;
+  }
+  body.hide-hud #counter { display: none; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="noise"></canvas>
+  <div class="scanlines"></div>
+  <div class="vignette"></div>
+
+  <div id="overlay">
+    <div class="kicker" id="kicker">OCULUS ALIENUS</div>
+    <div class="line" id="line"></div>
+    <div class="sub" id="sub">PROBE Δ-7</div>
+  </div>
+</div>
+
+<div id="counter"><span id="counter-n">1</span> / <span id="counter-total">1</span></div>
+
+<div id="hud">
+  [<b>← →</b>] blurb  ·
+  [<b>↑ ↓</b>] intensity  ·
+  [<b>SPACE</b>] pulse  ·
+  [<b>R</b>] retype  ·
+  [<b>O</b>] overlay  ·
+  [<b>H</b>] hide HUD
+</div>
+
+<script>
+/**
+ * Standalone noise-field background — the same Perlin ASCII renderer used in
+ * the dialogue pane during the probe's "thinking" state.
+ *
+ * Controls:
+ *   ← / →       → previous / next blurb (with typewriter on each switch)
+ *   ↑ / ↓       → intensity ±0.05
+ *   1..9        → set intensity (0.1 .. 0.95)
+ *   0           → intensity 0 (fade out)
+ *   SPACE       → pulse to 0.95, decay back over ~6s
+ *   R           → retype the current blurb
+ *   O           → toggle overlay text
+ *   H           → toggle HUD + counter chrome (use this before recording)
+ *   K           → toggle kicker line
+ *   S           → toggle subline
+ *
+ * URL params (#hash or ?search):
+ *   #intensity=0.7   start intensity
+ *   #i=12            jump to blurb index 12
+ *   #pulse=1         start in pulse mode
+ *   #hud=0           hide HUD + counter on load
+ *   #overlay=0       hide overlay text entirely
+ *   #kicker=...      override the persistent kicker
+ *   #sub=...         override the persistent subline
+ *   #line=...        single-line override (skips the roster entirely)
+ */
+
+// --- Blurb roster (from the promo-vid script) ---
+const BLURBS = [
+  // cold opens
+  "something is awake in the lens.",
+  "not a chatbot. an instrument.",
+  "it didn't ask to be here.",
+  "it has been watching since you opened the tab.",
+  "you turned on the camera. it turned on you.",
+  // mid-cuts (the lure)
+  "it doesn't know what a book is.\nit will guess.",
+  "first it called your face Subject-1.",
+  "every name you give it,\nit keeps forever.",
+  "every name you don't,\nit keeps too.",
+  "it is composing things\nfor the person it thinks you are.",
+  "acceptance is logged.\nrefusal is also logged.",
+  // the pivot (the unsettling beat)
+  "you came to study an AI.\nyou stayed long enough to be one.",
+  "the operator is the most-studied subject.",
+  "the dossier is half yours.",
+  "the patterns it finds in you\nare patterns you supplied.",
+  // end cards
+  "who is studying whom?",
+  "OCULUS ALIENUS — flip the lamp.",
+  "PROBE Δ-7 is now reading.",
+  "file opens.\nsession begins.",
+];
+
+// --- Compact 3D Perlin noise ---
+const _p = new Uint8Array(512);
+{
+  const perm = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) perm[i] = i;
+  let s = 1337;
+  for (let i = 255; i > 0; i--) {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    const j = s % (i + 1);
+    [perm[i], perm[j]] = [perm[j], perm[i]];
+  }
+  for (let i = 0; i < 512; i++) _p[i] = perm[i & 255];
+}
+const _fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+const _lerp = (a, b, t) => a + t * (b - a);
+const _grad = (h, x, y, z) => {
+  const u = h < 8 ? x : y;
+  const v = h < 4 ? y : (h === 12 || h === 14 ? x : z);
+  return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+};
+function perlin(x, y, z) {
+  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
+  x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+  const u = _fade(x), v = _fade(y), w = _fade(z);
+  const A = _p[X] + Y, AA = _p[A] + Z, AB = _p[A + 1] + Z;
+  const B = _p[X + 1] + Y, BA = _p[B] + Z, BB = _p[B + 1] + Z;
+  return _lerp(
+    _lerp(
+      _lerp(_grad(_p[AA],   x,     y,     z),     _grad(_p[BA],   x - 1, y,     z),     u),
+      _lerp(_grad(_p[AB],   x,     y - 1, z),     _grad(_p[BB],   x - 1, y - 1, z),     u), v
+    ),
+    _lerp(
+      _lerp(_grad(_p[AA+1], x,     y,     z - 1), _grad(_p[BA+1], x - 1, y,     z - 1), u),
+      _lerp(_grad(_p[AB+1], x,     y - 1, z - 1), _grad(_p[BB+1], x - 1, y - 1, z - 1), u), v
+    ), w
+  );
+}
+
+// --- Field renderer ---
+const canvas = document.getElementById("noise");
+const ctx = canvas.getContext("2d", { alpha: true });
+const palette = [" ", " ", " ", "·", ".", ":", "░", "▒", "▓", "█"];
+const cellW = 10;
+const cellH = 16;
+
+const state = {
+  intensity: 0.7,
+  rendered: 0,
+  t: 0,
+  cols: 0,
+  rows: 0,
+  pulseUntil: 0,
+};
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.floor(rect.width * dpr);
+  canvas.height = Math.floor(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  state.cols = Math.max(1, Math.floor(rect.width / cellW));
+  state.rows = Math.max(1, Math.floor(rect.height / cellH));
+  ctx.font = `${cellH}px "Share Tech Mono", monospace`;
+  ctx.textBaseline = "top";
+}
+
+window.addEventListener("resize", resize);
+
+let last = performance.now();
+function loop(ts) {
+  const dt = Math.min(50, ts - last) / 1000;
+  last = ts;
+
+  let target = state.intensity;
+  if (state.pulseUntil > ts) {
+    // remaining: 1.0 (just fired) → 0.0 (done). Dip to a low floor at start,
+    // then ramp BACK UP toward the base intensity over the pulse duration.
+    const remaining = (state.pulseUntil - ts) / 6000;
+    const dipFloor = 0.05;
+    const recover = dipFloor + (1 - remaining) * Math.max(0, state.intensity - dipFloor);
+    target = Math.min(target, recover);
+  }
+  const approach = target > state.rendered ? 4 : 1.2;
+  state.rendered += (target - state.rendered) * Math.min(1, dt * approach);
+  state.t += dt * (0.18 + state.rendered * 0.9);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function draw() {
+  const { cols, rows, rendered: I, t } = state;
+  const rect = canvas.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  if (I < 0.01) return;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      let n = perlin(x * 0.08, y * 0.12, t) * 0.65
+            + perlin(x * 0.22, y * 0.28, t * 1.7) * 0.35;
+      let v = (n + 1) * 0.5;
+      v = Math.max(0, v * (0.55 + I * 1.1) - (1 - I) * 0.18);
+      if (v < 0.04) continue;
+      const idx = Math.min(palette.length - 1, Math.floor(v * palette.length));
+      const ch = palette[idx];
+      if (ch === " ") continue;
+      const alpha = Math.min(1.0, 0.35 + v * 0.85);
+      ctx.fillStyle = `rgba(184, 255, 184, ${alpha.toFixed(3)})`;
+      ctx.fillText(ch, x * cellW, y * cellH);
+    }
+  }
+}
+
+// --- Typewriter for the line text ---
+const lineEl = document.getElementById("line");
+const counterN = document.getElementById("counter-n");
+const counterTotal = document.getElementById("counter-total");
+
+const typer = {
+  text: "",
+  i: 0,
+  raf: null,
+  acc: 0,
+  charsPerSec: 36,
+  pauseAfterPunctMs: 220,
+  pauseUntil: 0,
+};
+
+function updateCounterTotal() { counterTotal.textContent = String(BLURBS.length); }
+
+function _renderLine(prefix, withCaret) {
+  // text content + a caret span at the end, cursor follows the typing position
+  lineEl.textContent = prefix;
+  if (withCaret) {
+    const caret = document.createElement("span");
+    caret.className = "caret";
+    caret.textContent = " ";
+    lineEl.appendChild(caret);
+  }
+}
+
+function typeText(text) {
+  if (typer.raf) cancelAnimationFrame(typer.raf);
+  typer.text = text || "";
+  typer.i = 0;
+  typer.acc = 0;
+  typer.pauseUntil = 0;
+  _renderLine("", true);
+  let last = performance.now();
+  const tick = (ts) => {
+    const dt = (ts - last) / 1000;
+    last = ts;
+    if (ts < typer.pauseUntil) {
+      typer.raf = requestAnimationFrame(tick);
+      return;
+    }
+    typer.acc += dt * typer.charsPerSec;
+    while (typer.acc >= 1 && typer.i < typer.text.length) {
+      typer.acc -= 1;
+      typer.i += 1;
+      const ch = typer.text[typer.i - 1];
+      // gentle pause after punctuation for breathy delivery
+      if (",;:".includes(ch))    typer.pauseUntil = ts + 100;
+      if (".!?".includes(ch))    typer.pauseUntil = ts + typer.pauseAfterPunctMs;
+      if (ch === "\n")           typer.pauseUntil = ts + 320;
+    }
+    _renderLine(typer.text.slice(0, typer.i), true);
+    if (typer.i < typer.text.length) {
+      typer.raf = requestAnimationFrame(tick);
+    } else {
+      typer.raf = null;
+    }
+  };
+  typer.raf = requestAnimationFrame(tick);
+}
+
+// --- Blurb roster navigation ---
+const roster = {
+  index: 0,
+  set(i) {
+    if (BLURBS.length === 0) return;
+    this.index = ((i % BLURBS.length) + BLURBS.length) % BLURBS.length;
+    counterN.textContent = String(this.index + 1);
+    typeText(BLURBS[this.index]);
+    // each new blurb gets a thinking-pulse to mirror the in-app feel
+    state.pulseUntil = performance.now() + 5000;
+  },
+  next() { this.set(this.index + 1); },
+  prev() { this.set(this.index - 1); },
+};
+
+// --- URL params (hash + search) ---
+function parseParams() {
+  const out = {};
+  const h = window.location.hash.replace(/^#/, "");
+  const s = window.location.search.replace(/^\?/, "");
+  for (const kv of (h + "&" + s).split("&")) {
+    if (!kv) continue;
+    const [k, ...rest] = kv.split("=");
+    out[decodeURIComponent(k)] = decodeURIComponent((rest.join("=") || "").replace(/\+/g, " "));
+  }
+  return out;
+}
+
+let _lineOverride = null;
+
+function applyParams() {
+  const p = parseParams();
+  if (p.intensity !== undefined) state.intensity = Math.max(0, Math.min(1, parseFloat(p.intensity)));
+  if (p.kicker !== undefined) document.getElementById("kicker").textContent = p.kicker;
+  if (p.sub !== undefined)    document.getElementById("sub").textContent = p.sub;
+  if (p.pulse === "1")        state.pulseUntil = performance.now() + 6000;
+  if (p.hud === "0")          document.body.classList.add("hide-hud");
+  if (p.overlay === "0")      document.body.classList.add("no-overlay");
+  if (p.line !== undefined)   _lineOverride = p.line;
+  if (p.i !== undefined) {
+    const idx = parseInt(p.i, 10);
+    if (!Number.isNaN(idx)) roster.index = idx;
+  }
+}
+
+// --- Keyboard controls ---
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") {
+    roster.next(); e.preventDefault();
+  } else if (e.key === "ArrowLeft") {
+    roster.prev(); e.preventDefault();
+  } else if (e.key === "ArrowUp") {
+    state.intensity = Math.min(1, state.intensity + 0.05);
+    e.preventDefault();
+  } else if (e.key === "ArrowDown") {
+    state.intensity = Math.max(0, state.intensity - 0.05);
+    e.preventDefault();
+  } else if (e.key >= "1" && e.key <= "9") {
+    state.intensity = (parseInt(e.key, 10)) / 10;
+  } else if (e.key === "0") {
+    state.intensity = 0;
+  } else if (e.key === " ") {
+    state.pulseUntil = performance.now() + 6000;
+    e.preventDefault();
+  } else if (e.key === "r" || e.key === "R") {
+    typeText(BLURBS[roster.index]);
+    state.pulseUntil = performance.now() + 5000;
+  } else if (e.key === "h" || e.key === "H") {
+    document.body.classList.toggle("hide-hud");
+  } else if (e.key === "o" || e.key === "O") {
+    document.body.classList.toggle("no-overlay");
+  } else if (e.key === "k" || e.key === "K") {
+    const el = document.getElementById("kicker");
+    el.style.display = el.style.display === "none" ? "" : "none";
+  } else if (e.key === "s" || e.key === "S") {
+    const el = document.getElementById("sub");
+    el.style.display = el.style.display === "none" ? "" : "none";
+  }
+});
+
+// --- Boot ---
+resize();
+updateCounterTotal();
+applyParams();
+if (_lineOverride !== null) {
+  // explicit single-line override skips the roster entirely
+  counterN.textContent = "—";
+  counterTotal.textContent = "—";
+  typeText(_lineOverride);
+} else {
+  roster.set(roster.index);
+}
+window.addEventListener("hashchange", applyParams);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

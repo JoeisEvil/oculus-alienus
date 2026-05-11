@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OCULUS ALIENUS // Δ-7</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/style.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/15.0.4/Tone.js"></script>
+</head>
+<body>
+  <div id="custom-cursor" aria-hidden="true">
+    <svg viewBox="0 0 24 24">
+      <g class="corners">
+        <path d="M2 7 L2 2 L7 2" fill="none" stroke="#4fc9ff" stroke-width="1.5"/>
+        <path d="M17 2 L22 2 L22 7" fill="none" stroke="#4fc9ff" stroke-width="1.5"/>
+        <path d="M2 17 L2 22 L7 22" fill="none" stroke="#4fc9ff" stroke-width="1.5"/>
+        <path d="M17 22 L22 22 L22 17" fill="none" stroke="#4fc9ff" stroke-width="1.5"/>
+      </g>
+      <path class="reticle" d="M12 10 L10 13 L14 13 Z" fill="#b8ffb8"/>
+      <circle class="pip" cx="21" cy="3" r="1" fill="#ffb877" opacity="0.6"/>
+    </svg>
+  </div>
+  <div class="crt">
+    <div class="scanlines"></div>
+    <div class="flicker"></div>
+    <div class="grain"></div>
+
+    <div class="frame">
+      <header class="hud">
+        <div class="hud-left">
+          <span class="brand" id="brand">
+            <span class="brand-instrument" data-phase-min="0">[INSTRUMENT ACTIVE]</span>
+            <span class="brand-oculus" data-phase-min="1">OCULUS</span><i class="brand-sep" data-phase-min="2">·</i><span class="brand-alienus" data-phase-min="2">ALIENUS</span>
+          </span>
+          <span class="probe-id" id="probe-id" data-phase-min="3">PROBE Δ-7</span>
+          <span class="hud-tab hud-tab--cyan" id="session-tab" data-phase-min="2">SESSION · NEW</span>
+        </div>
+        <div class="hud-right">
+          <span class="hud-tab" id="phase-tab"><span class="dot"></span> AWAKENING</span>
+          <span class="hud-tab" id="dossier-tab" data-phase-min="2"><span class="dot"></span> 0 SUBJECTS</span>
+          <span class="hud-tab" id="playlist-tab" data-phase-min="4"><span class="dot"></span> 0 GIFTS</span>
+          <button type="button" class="hud-tab hud-tab--report" id="field-report-btn" data-phase-min="4" title="open field report">FIELD REPORT</button>
+          <span class="status" id="status">UPLINK · IDLE</span>
+        </div>
+      </header>
+
+      <main class="panes panes-3">
+        <section class="pane camera-pane">
+          <div class="pane-title">
+            <span>VISUAL FEED // SECTOR-0</span>
+            <span class="pane-title-tools">
+              <span class="hud-tab" id="cam-status-tab"><span class="dot"></span> DARK</span>
+              <button id="cam-toggle" type="button">BIND FEED</button>
+            </span>
+          </div>
+          <div class="camera-stage">
+            <video id="cam-video" autoplay muted playsinline></video>
+            <canvas id="cam-ascii" width="80" height="60"></canvas>
+            <div class="cam-scan" id="cam-scan"></div>
+            <div class="cam-frozen-tag" id="cam-frozen-tag">FRAME LOCKED · SCANNING</div>
+            <div class="cam-placeholder" id="cam-placeholder">
+              ╔═════════════════════╗<br/>
+              ║  FEED UNBOUND       ║<br/>
+              ║  grant camera →     ║<br/>
+              ║  click BIND FEED    ║<br/>
+              ╚═════════════════════╝
+            </div>
+          </div>
+        </section>
+
+        <section class="pane dialogue-pane">
+          <canvas class="noise-field" id="noise-field"></canvas>
+          <div class="pane-title">
+            <span>TRANSMISSION LOG</span>
+            <span class="pane-title-tools">
+              <span class="hud-tab" id="tactic-tab"><span class="dot"></span> IDLE</span>
+            </span>
+          </div>
+          <div class="transmission" id="transmission"></div>
+          <form class="operator-input" id="form">
+            <span class="prompt">OP &gt;</span>
+            <input id="op-input" type="text" autocomplete="off" autofocus
+                   placeholder="address the probe…" />
+            <button type="button" id="mic" title="hold to speak" aria-label="push to talk">⏵ HOLD</button>
+            <button type="submit" id="submit">TRANSMIT</button>
+          </form>
+        </section>
+
+        <section class="pane playlist-pane">
+          <div class="pane-title">
+            <span>PLAYLIST // GIFTED</span>
+            <span class="pane-title-tools">
+              <span class="hud-tab" id="mood-tab"><span class="dot"></span> SILENT</span>
+              <span class="plist-count" id="plist-count">0</span>
+            </span>
+          </div>
+          <div class="playlist" id="playlist"></div>
+          <div class="playlist-empty" id="playlist-empty">no transmissions received yet</div>
+          <div class="moments-section">
+            <div class="moments-title">
+              <span>CAPTURED MOMENTS</span>
+              <span class="moments-count" id="moments-count">0</span>
+            </div>
+            <div class="moments-grid" id="moments-grid"></div>
+          </div>
+        </section>
+      </main>
+
+      <div class="gift-modal" id="gift-modal" aria-hidden="true">
+        <div class="gift-modal-inner">
+          <button class="gift-close" id="gift-close" aria-label="close">✕</button>
+          <div class="gift-title" id="gift-modal-title"></div>
+          <div class="gift-meta" id="gift-modal-meta"></div>
+          <pre class="gift-art" id="gift-modal-art"></pre>
+          <div class="gift-rationale" id="gift-modal-rationale"></div>
+        </div>
+      </div>
+
+      <div class="moment-modal" id="moment-modal" aria-hidden="true">
+        <div class="moment-modal-inner">
+          <button class="gift-close" id="moment-close" aria-label="close">✕</button>
+          <div class="moment-modal-frame">
+            <img id="moment-modal-img" alt="captured frame" style="display:none" />
+            <pre id="moment-modal-ascii" class="moment-modal-ascii"></pre>
+          </div>
+          <div class="moment-modal-meta" id="moment-modal-meta"></div>
+          <div class="moment-modal-input" id="moment-modal-input"></div>
+          <div class="moment-modal-prose" id="moment-modal-prose"></div>
+        </div>
+      </div>
+
+      <div class="disclosure-modal" id="disclosure-modal" aria-hidden="true">
+        <div class="disclosure-inner">
+          <div class="disclosure-scan"></div>
+          <div class="disclosure-head">
+            <span class="disclosure-kicker">INCOMING TRANSMISSION · DISCLOSURE REQUIRED</span>
+            <span class="disclosure-ref" id="disclosure-ref">REF —</span>
+          </div>
+          <div class="disclosure-title" id="disclosure-title"></div>
+          <div class="disclosure-meta" id="disclosure-meta"></div>
+          <div class="disclosure-body">
+            <div class="disclosure-coaxing" id="disclosure-coaxing"></div>
+            <div class="disclosure-fineprint">
+              By accepting, the transmission is committed to your archive.
+              Refusal is logged as a rapport signal. Both outcomes inform the
+              probe's subsequent behaviour. Neither can be undone.
+            </div>
+          </div>
+          <div class="disclosure-actions">
+            <button type="button" class="disclosure-btn disclosure-btn--decline" id="disclosure-decline">DECLINE</button>
+            <button type="button" class="disclosure-btn disclosure-btn--accept" id="disclosure-accept">ACCEPT TRANSMISSION</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="report-modal" id="report-modal" aria-hidden="true">
+        <div class="report-modal-inner">
+          <button class="gift-close" id="report-close" aria-label="close">✕</button>
+          <div class="report-kicker">
+            <span class="report-kicker-text">ARCHIVE · FIELD REPORT</span>
+            <span class="report-ref" id="report-ref">REF —</span>
+          </div>
+          <div class="report-body" id="report-body">
+            <div class="report-empty">composing the record…</div>
+          </div>
+          <div class="report-foot">
+            <span>orchestrator <strong>Kimi K2.6</strong> via Nous Portal</span>
+            <button type="button" class="disclosure-btn disclosure-btn--accept" id="report-download">DOWNLOAD .md</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="orchestrator-badge" id="orchestrator-badge" title="orchestrator running this session">
+        <span class="ob-dot"></span>
+        <span class="ob-label">ORCHESTRATOR</span>
+        <span class="ob-value">Kimi K2.6</span>
+        <span class="ob-sub">via Nous Portal</span>
+      </div>
+
+      <footer class="hud foot">
+        <div class="operator-hud" id="operator-hud">
+          <span class="op-chunk">
+            <span class="op-label">OPERATOR</span>
+            <span class="op-value amber" id="op-name">UNKNOWN</span>
+          </span>
+          <span class="op-chunk">
+            <span class="op-label">SUBJECT</span>
+            <span class="op-value" id="op-subject">—</span>
+          </span>
+          <span class="op-chunk">
+            <span class="op-label">SIGHTINGS</span>
+            <span class="op-value phosphor" id="op-sightings">—</span>
+          </span>
+          <span class="op-chunk">
+            <span class="op-label">LAST TACTIC</span>
+            <span class="op-value" id="op-tactic">—</span>
+          </span>
+          <span class="op-chunk">
+            <span class="op-label">TELEMETRY</span>
+            <span class="op-value" id="meta">awaiting first contact</span>
+          </span>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="/tone-engine.js" defer></script>
+  <script src="/noise-field.js" defer></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>
